@@ -1,0 +1,179 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI抠图</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="title">
+        <h1 data-i18n="title">AI抠图</h1>
+        <p class="sub" data-i18n="subtitle">基于 U²-Net 的自动前景分离</p>
+      </div>
+      <div class="pill" data-i18n="pill">🔒 图片不上传服务器</div>
+    </div>
+
+    <div class="card steps" id="steps">
+      <div class="step active" data-step="1"><span class="dot">1</span><span data-i18n="step1">选择图片</span></div>
+      <div class="arrow">──▶</div>
+      <div class="step" data-step="2"><span class="dot">2</span><span data-i18n="step2">自动抠图</span></div>
+      <div class="arrow">──▶</div>
+      <div class="step" data-step="3"><span class="dot">3</span><span data-i18n="step3">下载结果</span></div>
+    </div>
+
+    <div class="card actions">
+      <div class="btns">
+        <button class="btn-ghost" id="btnPick" type="button" data-i18n="choose">选择图片</button>
+        <input id="fileInput" type="file" accept="image/*" multiple hidden />
+        <button class="btn-primary" id="runBtn" disabled data-i18n="run">开始抠图</button>
+        <button class="btn-ghost" id="btnReset" data-i18n="reset">重新选择图片</button>
+      </div>
+
+      <div class="statusline" id="statusline">
+        <span class="badge run" id="badge" data-i18n="badgeIdle">待处理</span>
+        <span id="statusText" data-i18n="statusIdle">请选择图片后开始处理</span>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="card panel">
+        <div class="listhead">
+          <h2 data-i18n="batchTitle">批量图片列表</h2>
+          <div class="toggle">
+            <input type="checkbox" id="chkAll" checked />
+            <label for="chkAll" data-i18n="selectAll">全选</label>
+          </div>
+        </div>
+        <div class="filelist" id="filelist">
+          <div class="empty" id="emptyState" data-i18n="empty">拖拽图片到此处，或点击「选择图片」</div>
+        </div>
+      </div>
+
+      <div class="card panel">
+        <div class="previewTop">
+          <div class="previewTitle">
+            <b id="currentName" data-i18n="previewEmpty">未选择图片</b>
+            <span id="currentState" data-i18n="previewIdle">状态：待处理</span>
+          </div>
+          <div class="previewBtns">
+            <button id="btnEdit" data-i18n="编辑" disabled>编辑</button>
+            <button id="btnDownload" data-i18n="download" disabled>下载 PNG</button>
+          </div>
+        </div>
+
+        <div class="canvas" aria-label="抠图结果预览">
+          <div class="obj" id="obj" data-i18n="objLabel">前景主体</div>
+          <canvas id="outputCanvas"></canvas>
+        </div>
+
+        <div class="opt open" id="opt">
+          <div class="optHead" id="optHead">
+            <b data-i18n="optTitle">图像优化</b>
+            <span class="chev" id="chev">▲</span>
+          </div>
+          <div class="optBody">
+            <div class="row">
+              <label><input type="checkbox" id="optShadow" checked /> <span data-i18n="optShadow">添加阴影</span> <small data-i18n=""></small></label>
+              <select id="shadowStrength" title="阴影强度">
+                <option value="1" data-i18n="shadowStandard">标准</option>
+                <option value="0.6" data-i18n="shadowLight">轻</option>
+                <option value="1.4" data-i18n="shadowStrong">重</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="foot">
+          <span data-i18n="footerLeft">由 ONNX Runtime Web 驱动</span>
+          <span data-i18n="footerRight">模型：U²-Net</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottomBar">
+    <div class="bottomInner">
+      <div class="count">
+        <span class="badge" id="selCount" data-i18n="selectedCount">已选 0 张图片</span>
+        <span id="hint" data-i18n="hint">点击左侧列表可切换预览</span>
+      </div>
+      <div class="btns">
+        <button id="btnBatchDownload" data-i18n="batchDownload">批量下载 PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="workbench" aria-hidden="true">
+    <canvas id="originalCanvas"></canvas>
+  </div>
+
+  <div id="editorModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="editorTitle">编辑</h3>
+        <button id="closeEditor" type="button" class="icon-button" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="editor-stage">
+          <canvas id="editorCanvas"></canvas>
+          <canvas id="editorOverlay" class="editor-overlay"></canvas>
+        </div>
+      </div>
+      <div class="modal-toolbar">
+        <button id="undoBtn" type="button" class="icon-button icon-only" data-i18n-title="undo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h6a5 5 0 1 1 0 10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 7l3-3M7 7l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="undo">Undo</span>
+        </button>
+        <button id="redoBtn" type="button" class="icon-button icon-only" data-i18n-title="redo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7h-6a5 5 0 1 0 0 10h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 7l-3-3M17 7l-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="redo">Redo</span>
+        </button>
+        <button id="zoomOutBtn" type="button" class="icon-button icon-only" data-i18n-title="zoomOut">
+          <span class="icon-text">-</span>
+          <span class="sr-only" data-i18n="zoomOut">Zoom out</span>
+        </button>
+        <span id="zoomLabel">100%</span>
+        <button id="zoomInBtn" type="button" class="icon-button icon-only" data-i18n-title="zoomIn">
+          <span class="icon-text">+</span>
+          <span class="sr-only" data-i18n="zoomIn">Zoom in</span>
+        </button>
+        <button id="fitBtn" type="button" class="icon-button icon-only" data-i18n-title="fit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="fit">Fit</span>
+        </button>
+        <button id="panBtn" type="button" class="mode-button icon-only active" data-mode="pan" data-i18n-title="modePan">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="modePan">Pan</span>
+        </button>
+        <button id="eraseBtn" type="button" class="mode-button icon-only" data-mode="erase" data-i18n-title="modeErase">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16l8-8 6 6-6 6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 20h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="modeErase">Erase</span>
+        </button>
+        <button id="restoreBtn" type="button" class="mode-button icon-only" data-mode="restore" data-i18n-title="modeRestore">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 4v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="modeRestore">Restore</span>
+        </button>
+        <label class="range">
+          <span data-i18n="brushLabel">Brush</span>
+          <input id="brushSize" type="range" min="8" max="80" value="32" />
+        </label>
+        <button id="resetMask" type="button" class="ghost icon-only" data-i18n-title="resetMask">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12a6 6 0 1 0 2-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6 5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="resetMask">Reset</span>
+        </button>
+        <button id="applyEdit" type="button" class="ghost icon-only" data-i18n-title="apply">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="sr-only" data-i18n="apply">Apply</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
